@@ -1369,14 +1369,17 @@ class VideoDetailController extends GetxController
     final cachedPlayUrl = isShorts
         ? ShortsFeedService.instance.takePlayUrl(cid.value)
         : null;
-    final playInfoFuture = cachedPlayUrl == null ? _getPlayInfo() : null;
+    final playInfoFuture = (isShorts || cachedPlayUrl != null)
+        ? null
+        : _getPlayInfo();
     final result = cachedPlayUrl != null
         ? Success<PlayUrlModel>(cachedPlayUrl)
         : await _getVideoUrl(VideoQuality.hdrVivid.code);
     if (!isCurrent()) return;
 
     PlayInfoData? resumeInfo;
-    if (cachedPlayUrl == null &&
+    if (!isShorts &&
+        cachedPlayUrl == null &&
         result is Success &&
         !_initialProgressSelected &&
         recordingMid != videoMid &&
@@ -1400,26 +1403,31 @@ class VideoDetailController extends GetxController
       volume = data.volume;
 
       if (!_initialProgressSelected) {
-        final progress = args.remove('progress');
-        if (progress != null) {
-          defaultST = Duration(milliseconds: progress);
-        } else if (defaultST == null && playedTime == null) {
-          if (recordingMid == videoMid) {
-            defaultST = _resolvePlayUrlStartTime(
-              lastPlayTime: data.lastPlayTime,
-              lastPlayCid: data.lastPlayCid,
-            );
-          } else if (resumeInfo != null) {
-            defaultST = _resolvePlayUrlStartTime(
-              lastPlayTime: resumeInfo.lastPlayTime ?? 0,
-              lastPlayCid: resumeInfo.lastPlayCid,
-            );
-            if (defaultST != null) {
-              _playbackResume = PlaybackResume(defaultST!);
+        if (isShorts) {
+          defaultST = null;
+          _initialProgressSelected = true;
+        } else {
+          final progress = args.remove('progress');
+          if (progress != null) {
+            defaultST = Duration(milliseconds: progress);
+          } else if (defaultST == null && playedTime == null) {
+            if (recordingMid == videoMid) {
+              defaultST = _resolvePlayUrlStartTime(
+                lastPlayTime: data.lastPlayTime,
+                lastPlayCid: data.lastPlayCid,
+              );
+            } else if (resumeInfo != null) {
+              defaultST = _resolvePlayUrlStartTime(
+                lastPlayTime: resumeInfo.lastPlayTime ?? 0,
+                lastPlayCid: resumeInfo.lastPlayCid,
+              );
+              if (defaultST != null) {
+                _playbackResume = PlaybackResume(defaultST!);
+              }
             }
           }
+          _initialProgressSelected = true;
         }
-        _initialProgressSelected = true;
       }
 
       if (!isUgc && !fromReset && plPlayerController.enablePgcSkip) {

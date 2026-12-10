@@ -153,7 +153,7 @@ class ShortsMediaProxy {
       if (cached.bytes.length == total) {
         request.response
           ..statusCode = HttpStatus.ok
-          ..headers.contentLength = total
+          ..headers.contentLength = total!
           ..headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
         if (cached.contentType case final mime?) {
           request.response.headers.contentType = ContentType.parse(mime);
@@ -273,10 +273,10 @@ class ShortsMediaProxy {
         }
         upstream.headers.set(name, values.join(','));
       });
-      if (!upstream.headers.containsKey(HttpHeaders.userAgentHeader)) {
+      if (upstream.headers.value(HttpHeaders.userAgentHeader) == null) {
         upstream.headers.set(HttpHeaders.userAgentHeader, BrowserUa.pc);
       }
-      if (!upstream.headers.containsKey(HttpHeaders.refererHeader)) {
+      if (upstream.headers.value(HttpHeaders.refererHeader) == null) {
         upstream.headers.set(HttpHeaders.refererHeader, HttpString.baseUrl);
       }
       final response = await upstream.close();

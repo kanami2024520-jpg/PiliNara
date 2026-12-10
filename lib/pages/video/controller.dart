@@ -754,15 +754,14 @@ class VideoDetailController extends GetxController
     if (!isShorts) return;
     final key = cid.value;
     if (_shortsPrefetchKey == key) return;
-    _shortsPrefetchKey = key;
     final index = mediaList.indexWhere((item) => item.cid == key);
     if (index == -1) return;
     final nextIndex = index + 1;
-    if (nextIndex < mediaList.length) {
-      unawaited(
-        ShortsFeedService.instance.prefetchPlayUrl(mediaList[nextIndex]),
-      );
-    }
+    if (nextIndex >= mediaList.length) return;
+    _shortsPrefetchKey = key;
+    unawaited(
+      ShortsFeedService.instance.prefetchPlayUrl(mediaList[nextIndex]),
+    );
   }
 
   BaseSimpleVideoItemModel? get currentShortsOriginal =>

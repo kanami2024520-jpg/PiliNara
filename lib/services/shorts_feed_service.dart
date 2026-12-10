@@ -4,7 +4,7 @@ import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
-import 'package:PiliPlus/models_new/media_list/page.dart';
+import 'package:PiliPlus/models_new/media_list/page.dart' as media_list_page;
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 /// 首页推荐“刷视频”模式的数据源。
@@ -64,7 +64,7 @@ class ShortsFeedService {
           MediaListItemModel(
             aid: item.aid,
             bvid: item.bvid,
-            pages: [Page(id: cid)],
+            pages: [media_list_page.Page(id: cid)],
             title: item.title,
             cover: item.cover,
             duration: item.duration,

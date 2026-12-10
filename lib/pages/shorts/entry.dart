@@ -28,6 +28,7 @@ class _ShortsEntryPageState extends State<ShortsEntryPage> {
   int _generation = 0;
   final _focusNode = FocusNode();
   late final MainController _mainController = Get.find<MainController>();
+  late final Worker _selectedWorker;
   int _shortsIndex = -1;
 
   @override
@@ -36,14 +37,14 @@ class _ShortsEntryPageState extends State<ShortsEntryPage> {
     _shortsIndex = _mainController.navigationBars.indexOf(
       NavigationBarType.shorts,
     );
-    _mainController.selectedIndex.addListener(_onSelected);
+    _selectedWorker = ever(_mainController.selectedIndex, (_) => _onSelected());
     WidgetsBinding.instance.addPostFrameCallback((_) => _onSelected());
     _load();
   }
 
   @override
   void dispose() {
-    _mainController.selectedIndex.removeListener(_onSelected);
+    _selectedWorker.dispose();
     _focusNode.dispose();
     super.dispose();
   }

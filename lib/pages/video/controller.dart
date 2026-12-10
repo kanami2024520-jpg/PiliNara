@@ -34,7 +34,7 @@ import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/download/download_playback.dart';
 import 'package:PiliPlus/models_new/download/playback_meta.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
-import 'package:PiliPlus/models_new/media_list/page.dart';
+import 'package:PiliPlus/models_new/media_list/page.dart' as media_list_page;
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
@@ -611,7 +611,7 @@ class VideoDetailController extends GetxController
           MediaListItemModel(
             aid: aid,
             bvid: bvid,
-            pages: [Page(id: cid.value)],
+            pages: [media_list_page.Page(id: cid.value)],
             title: args['title'],
             cover: args['cover'],
           ),

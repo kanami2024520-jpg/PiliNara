@@ -1,10 +1,15 @@
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/video.dart';
 import 'package:PiliPlus/models/common/rcmd_source.dart';
+import 'package:PiliPlus/models/common/video/video_type.dart';
+import 'package:PiliPlus/models/model_video.dart';
+import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models/model_owner.dart';
 import 'package:PiliPlus/models/model_rec_video_item.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
 import 'package:PiliPlus/models_new/media_list/page.dart' as media_list_page;
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/accounts/account_type.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 
 /// 首页推荐“刷视频”模式的数据源。
@@ -20,10 +25,58 @@ class ShortsFeedService {
 
   final _sourcePages = <RcmdSource, int>{};
   final _seen = <String>{};
+  final _originals = <int, BaseSimpleVideoItemModel>{};
+  final _playUrlCache = <int, ({PlayUrlModel data, int at})>{};
+  final _prefetching = <int>{};
+
+  static const _playUrlTtl = Duration(minutes: 5);
 
   void reset() {
     _sourcePages.clear();
     _seen.clear();
+    _originals.clear();
+    _playUrlCache.clear();
+    _prefetching.clear();
+  }
+
+  BaseSimpleVideoItemModel? originalOfCid(int cid) => _originals[cid];
+
+  /// 取走缓存的播放地址；过期或不存在返回 null。
+  PlayUrlModel? takePlayUrl(int cid) {
+    final cached = _playUrlCache.remove(cid);
+    if (cached == null) return null;
+    if (DateTime.now().millisecondsSinceEpoch - cached.at >
+        _playUrlTtl.inMilliseconds) {
+      return null;
+    }
+    return cached.data;
+  }
+
+  /// 后台预取某条视频的播放地址；失败静默，播放时会重新请求。
+  Future<void> prefetchPlayUrl(MediaListItemModel item) async {
+    final cid = item.cid;
+    final bvid = item.bvid;
+    if (cid == null || bvid == null) return;
+    if (_playUrlCache.containsKey(cid) || !_prefetching.add(cid)) return;
+    try {
+      final res = await VideoHttp.videoUrl(
+        cid: cid,
+        bvid: bvid,
+        qn: Pref.defaultVideoQa,
+        tryLook: !Accounts.get(AccountType.video).isLogin && Pref.p1080,
+        videoType: VideoType.ugc,
+      );
+      if (res case Success(:final response)) {
+        _playUrlCache[cid] = (
+          data: response,
+          at: DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+    } catch (_) {
+      // 预取失败不影响正常播放。
+    } finally {
+      _prefetching.remove(cid);
+    }
   }
 
   /// 拉取下一批推荐。每次调用会推进各数据源的 fresh_idx。
@@ -60,6 +113,7 @@ class ShortsFeedService {
         if (key == null || !_seen.add(key)) continue;
 
         final owner = item.owner;
+        _originals[cid] = item;
         result.add(
           MediaListItemModel(
             aid: item.aid,

@@ -27,6 +27,7 @@ class PlayerFocus extends StatelessWidget {
     this.focusNode,
     this.shortsMode = false,
     this.onToggleComments,
+    this.onShortsDislike,
   });
 
   final Widget child;
@@ -41,6 +42,7 @@ class PlayerFocus extends StatelessWidget {
   /// ↑/↓ 切换视频、L 点赞、F 收藏、C 评论、Esc 退出。
   final bool shortsMode;
   final VoidCallback? onToggleComments;
+  final VoidCallback? onShortsDislike;
 
   /// 外部持有的焦点节点：供页面在点击/悬停视频区时抢回焦点（恢复方向键音量控制）
   final FocusNode? focusNode;
@@ -147,6 +149,11 @@ class PlayerFocus extends StatelessWidget {
         case LogicalKeyboardKey.keyC:
           if (event is KeyDownEvent) {
             onToggleComments?.call();
+          }
+          return true;
+        case LogicalKeyboardKey.keyX:
+          if (event is KeyDownEvent) {
+            onShortsDislike?.call();
           }
           return true;
         case LogicalKeyboardKey.escape:

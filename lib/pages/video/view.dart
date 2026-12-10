@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math';
 
@@ -39,6 +40,7 @@ import 'package:PiliPlus/pages/video/introduction/pgc/view.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/widgets/intro_detail.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/widgets/season.dart'
     as pgc;
+import 'package:PiliPlus/pages/shorts/transition.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/view.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/page.dart';
@@ -715,6 +717,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 播放器状态监听
   Future<void> playerListener(PlayerStatus status) async {
     final isPlaying = status.isPlaying;
+    if (isPlaying && videoDetailController.isShorts) {
+      videoDetailController.prefetchShortsNext();
+      final next = videoDetailController.nextShortsItem;
+      if (next?.cover?.isNotEmpty == true) {
+        unawaited(precacheImage(NetworkImage(next!.cover!), context));
+      }
+    }
     try {
       if (videoDetailController.scrollCtr.hasClients) {
         if (isPlaying) {
@@ -1995,6 +2004,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               ImageUtils.downloadImg([videoDetailController.cover.value]),
           child: const Text('保存封面'),
         ),
+      if (videoDetailController.isShorts)
+        PopupMenuItem(
+          onTap: () => videoDetailController.showShortsDislike(context),
+          child: const Text('不喜欢 / 减少此类推荐'),
+        ),
       if (!videoDetailController.isFileSource && videoDetailController.isUgc)
         PopupMenuItem(
           onTap: videoDetailController.toAudioPage,
@@ -2114,6 +2128,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         },
         onSkipSegment: videoDetailController.onSkipSegment,
         shortsMode: videoDetailController.isShorts,
+        onShortsDislike: videoDetailController.isShorts
+            ? () => videoDetailController.showShortsDislike(context)
+            : null,
         onToggleComments: videoDetailController.isShorts
             ? () {
                 if (videoDetailController
@@ -2135,8 +2152,20 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final page = videoDetailController.plPlayerController.darkVideoPage
         ? Theme(data: theme, child: child)
         : child;
+    final content = videoDetailController.isShorts &&
+            !videoDetailController.plPlayerController.isPipMode
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              page,
+              ShortsTransitionOverlay(
+                controller: videoDetailController,
+              ),
+            ],
+          )
+        : page;
     // 页面根参照系：归位目标矩形以此量取（规避路由转场期间的整页偏移）
-    return KeyedSubtree(key: _pageRootKey, child: page);
+    return KeyedSubtree(key: _pageRootKey, child: content);
   }
 
   /// 包住 tab 内容区：方向键滚动当前激活 tab 的内容。

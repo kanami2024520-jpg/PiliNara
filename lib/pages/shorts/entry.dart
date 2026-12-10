@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
@@ -74,6 +76,13 @@ class _ShortsEntryPageState extends State<ShortsEntryPage> {
         _loading = false;
         if (items.isEmpty) _error = '暂时没有可播放的推荐';
       });
+      final first = _firstPlayable;
+      if (first != null) {
+        unawaited(ShortsFeedService.instance.prefetchPlayUrl(first));
+        if (mounted && first.cover?.isNotEmpty == true) {
+          unawaited(precacheImage(NetworkImage(first.cover!), context));
+        }
+      }
     } catch (e) {
       if (!mounted || generation != _generation) return;
       setState(() {

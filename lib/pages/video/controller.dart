@@ -33,6 +33,7 @@ import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/download/download_playback.dart';
 import 'package:PiliPlus/models_new/download/playback_meta.dart';
+import 'package:PiliPlus/models/model_video.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
 import 'package:PiliPlus/models_new/media_list/page.dart' as media_list_page;
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
@@ -65,6 +66,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliPlus/services/download/download_library_service.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:PiliPlus/common/widgets/rcmd_dislike_dialog.dart';
 import 'package:PiliPlus/services/shorts_feed_service.dart';
 import 'package:PiliPlus/services/pip_overlay_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -127,6 +129,10 @@ class VideoDetailController extends GetxController
   /// 首页推荐“刷视频”模式：沿用 play-all 的列表切换逻辑，
   /// 列表由 [ShortsFeedService] 填充。
   late final bool isShorts;
+  /// 刷视频切换方向：1 下一条，-1 上一条；仅供过渡动画使用。
+  int shortsDirection = 1;
+  final RxBool shortsReady = false.obs;
+  int? _shortsPrefetchKey;
   late BiliDownloadEntryInfo entry;
   @override
   late bool isFileSource;
@@ -737,6 +743,66 @@ class VideoDetailController extends GetxController
     if (added) mediaList.refresh();
   }
 
+  MediaListItemModel? get nextShortsItem {
+    if (!isShorts) return null;
+    final index = mediaList.indexWhere((item) => item.cid == cid.value);
+    if (index == -1 || index + 1 >= mediaList.length) return null;
+    return mediaList[index + 1];
+  }
+
+  void prefetchShortsNext() {
+    if (!isShorts) return;
+    final key = cid.value;
+    if (_shortsPrefetchKey == key) return;
+    _shortsPrefetchKey = key;
+    final index = mediaList.indexWhere((item) => item.cid == key);
+    if (index == -1) return;
+    final nextIndex = index + 1;
+    if (nextIndex < mediaList.length) {
+      unawaited(
+        ShortsFeedService.instance.prefetchPlayUrl(mediaList[nextIndex]),
+      );
+    }
+  }
+
+  BaseSimpleVideoItemModel? get currentShortsOriginal =>
+      isShorts ? ShortsFeedService.instance.originalOfCid(cid.value) : null;
+
+  void showShortsDislike(BuildContext context) {
+    final original = currentShortsOriginal;
+    if (original == null) {
+      SmartDialog.showToast('当前推荐信息不可用');
+      return;
+    }
+    showRcmdDislikeDialog(
+      context: context,
+      videoItem: original,
+      onRemove: _removeShortsCurrent,
+    );
+  }
+
+  void _removeShortsCurrent() {
+    final index = mediaList.indexWhere((item) => item.cid == cid.value);
+    if (index == -1) return;
+    mediaList.removeAt(index);
+    shortsDirection = 1;
+    _shortsPrefetchKey = null;
+    if (mediaList.isEmpty) {
+      unawaited(
+        getMediaList().then((_) {
+          if (!isClosed && mediaList.isNotEmpty) {
+            ugcIntroCtr.onChangeEpisode(mediaList.first, manual: true);
+          }
+        }),
+      );
+      return;
+    }
+    final nextIndex = index < mediaList.length ? index : mediaList.length - 1;
+    final next = mediaList[nextIndex];
+    unawaited(ShortsFeedService.instance.prefetchPlayUrl(next));
+    ugcIntroCtr.onChangeEpisode(next, manual: true);
+  }
+
   void _shuffleInsert(List<MediaListItemModel> newItems) {
     if (newItems.isEmpty) return;
     final currentIdx = mediaList.indexWhere((e) => e.bvid == bvid);
@@ -1125,6 +1191,7 @@ class VideoDetailController extends GetxController
       videoType: videoType,
       onInit: () {
         videoState.value = true;
+        if (isShorts) shortsReady.value = true;
         setSubtitle(vttSubtitlesIndex.value);
       },
       width: firstVideo.width,
@@ -1299,21 +1366,32 @@ class VideoDetailController extends GetxController
     }
 
     if (!isCurrent()) return;
-    final playInfoFuture = _getPlayInfo();
-    final result = await _getVideoUrl(VideoQuality.hdrVivid.code);
+    final cachedPlayUrl = isShorts
+        ? ShortsFeedService.instance.takePlayUrl(cid.value)
+        : null;
+    final playInfoFuture = cachedPlayUrl == null ? _getPlayInfo() : null;
+    final result = cachedPlayUrl != null
+        ? Success<PlayUrlModel>(cachedPlayUrl)
+        : await _getVideoUrl(VideoQuality.hdrVivid.code);
     if (!isCurrent()) return;
 
     PlayInfoData? resumeInfo;
-    if (result is Success && !_initialProgressSelected &&
-        recordingMid != videoMid && defaultST == null &&
-        args['progress'] == null && playedTime == null) {
-      resumeInfo = (await playInfoFuture).dataOrNull;
+    if (cachedPlayUrl == null &&
+        result is Success &&
+        !_initialProgressSelected &&
+        recordingMid != videoMid &&
+        defaultST == null &&
+        args['progress'] == null &&
+        playedTime == null) {
+      resumeInfo = (await playInfoFuture!).dataOrNull;
       if (!isCurrent()) return;
     }
 
     if (result case Success(:final response)) {
       data = response;
-      if (data.dash != null) await _supplementVideoQualities(response);
+      if (cachedPlayUrl == null && data.dash != null) {
+        await _supplementVideoQualities(response);
+      }
       if (!isCurrent()) return;
 
       languages.value = data.language?.items;

@@ -558,8 +558,13 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
 
       final lastBvid = videoDetailCtr.bvid;
 
+      if (!videoDetailCtr.isShorts) {
+        videoDetailCtr.plPlayerController.pause();
+      } else {
+        // 刷视频：旧视频继续播到新源就绪，换源时 setDataSource 会暂停并替换。
+        videoDetailCtr.shortsReady.value = false;
+      }
       videoDetailCtr
-        ..plPlayerController.pause()
         ..makeHeartBeat()
         ..updateMediaListHistory(aid)
         ..onReset(isStein: isStein)
@@ -648,6 +653,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   /// 播放上一个
   @override
   bool prevPlay({bool skipPart = false, bool manual = false}) {
+    if (videoDetailCtr.isShorts) videoDetailCtr.shortsDirection = -1;
     final List<BaseEpisodeItem> episodes = <BaseEpisodeItem>[];
     bool isPart = false;
     final videoDetail = this.videoDetail.value;
@@ -705,6 +711,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
   /// 列表循环或者顺序播放时，自动播放下一个
   @override
   bool nextPlay({bool skipPart = false, bool manual = false}) {
+    if (videoDetailCtr.isShorts) videoDetailCtr.shortsDirection = 1;
     try {
       final List<BaseEpisodeItem> episodes = <BaseEpisodeItem>[];
       bool isPart = false;

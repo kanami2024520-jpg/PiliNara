@@ -563,6 +563,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       } else {
         // 刷视频：旧视频继续播到新源就绪，换源时 setDataSource 会暂停并替换。
         videoDetailCtr.shortsReady.value = false;
+        videoDetailCtr.plPlayerController.suppressBufferingIndicator.value = true;
       }
       videoDetailCtr
         ..makeHeartBeat()

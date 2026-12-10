@@ -678,6 +678,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
     videoDetailController.playedTime = position;
     videoDetailController.danmakuMaskController.updatePosition(position);
+    if (videoDetailController.isShorts &&
+        !videoDetailController.shortsReady.value &&
+        position.inMilliseconds > 250 &&
+        !plPlayerController.isBuffering.value) {
+      videoDetailController.shortsReady.value = true;
+      plPlayerController.suppressBufferingIndicator.value = false;
+    }
   }
 
   @override
@@ -723,7 +730,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           bvid: videoDetailController.bvid,
           cid: videoDetailController.cid.value,
         )) {
-      videoDetailController.shortsReady.value = true;
       videoDetailController.prefetchShortsNext();
       final next = videoDetailController.nextShortsItem;
       if (mounted && next?.cover?.isNotEmpty == true) {

@@ -86,15 +86,6 @@ typedef PlayOwner = ({String tag, Type? type});
 class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   Player? _videoPlayerController;
   VideoController? _videoController;
-  Player? _sparePlayerController;
-  VideoController? _spareVideoController;
-  int? _preloadedCid;
-  int? _preloadingCid;
-  DataSource? _preloadedSource;
-
-  /// 双播放器切换时通知 UI 更换纹理。
-  final ValueNotifier<VideoController?> videoControllerNotifier =
-      ValueNotifier(null);
 
   static PlPlayerController? _instance;
 
@@ -1071,7 +1062,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     Volume? volume,
     bool autoFullScreenFlag = false,
     int? rotate,
-    bool preferPreloaded = false,
   }) async {
     try {
       _processing = true;
@@ -1130,11 +1120,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       hideDesktopProgressPreview();
       cancelLongPressTimer();
-      final usePreloaded = preferPreloaded &&
-          _preloadedCid != null &&
-          _preloadedCid == cid;
-      if (!usePreloaded &&
-          _videoPlayerController != null &&
+      if (_videoPlayerController != null &&
           _videoPlayerController!.state.playing) {
         await pause(notify: false);
       }
@@ -1148,16 +1134,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         return;
       }
       // 配置Player 音轨、字幕等等
-      if (usePreloaded && await _swapToPreloaded(cid)) {
-        // 已换到预加载播放器，不需要重新 open。
-      } else {
-        if (_preloadedCid != null) {
-          _preloadedCid = null;
-          _preloadedSource = null;
-          await _sparePlayerController?.pause();
-        }
-        await _createVideoController(dataSource, seekTo, volume, rotate);
-      }
+      await _createVideoController(dataSource, seekTo, volume, rotate);
 
       if (_playerCount == 0) {
         if (kDebugMode) {
@@ -1292,7 +1269,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         hwdec: hwdec,
       ),
     );
-    videoControllerNotifier.value = _videoController;
 
     if (Platform.isAndroid) {
       // Avoid sizing the surface using mpv's idle window between media loads.
@@ -1308,163 +1284,6 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   late final buffer = Pref.initBuffer(_playbackSpeed.value);
   late final liveBuffer = Pref.initLiveBuffer();
-
-  Media _buildMedia(
-    DataSource dataSource, {
-    Duration? start,
-    Volume? volume,
-    int? rotate,
-  }) {
-    final Map<String, String> extras = {
-      if (dataSource is FileSource)
-        'cache': 'no'
-      else if (isLive)
-        ...liveBuffer
-      else
-        ...buffer,
-      // 直播返回的流可能仍包含视频轨，按当前音频模式选择文件级视频轨。
-      'vid': onlyPlayAudio.value ? 'no' : 'auto',
-      'video-rotate': ?rotate?.toString(),
-    };
-
-    String video = dataSource.videoSource;
-    if (dataSource.audioSource case final audio? when (audio.isNotEmpty)) {
-      if (onlyPlayAudio.value) {
-        video = audio;
-      } else {
-        video =
-            ('edl://'
-            '!no_chapters;'
-            '%${isFileSource ? utf8.encode(video).length : video.length}%$video;'
-            '!new_stream;!no_chapters;'
-            '%${isFileSource ? utf8.encode(audio).length : audio.length}%$audio');
-      }
-      audioFilterExtras(volume, map: extras);
-    }
-    return Media(
-      video,
-      start: start,
-      extras: extras.isEmpty ? null : extras,
-    );
-  }
-
-  Future<(Player, VideoController)> _ensureSparePlayer() async {
-    final existingPlayer = _sparePlayerController;
-    final existingVideo = _spareVideoController;
-    if (existingPlayer != null && existingVideo != null) {
-      return (existingPlayer, existingVideo);
-    }
-    final opt = {
-      'video-sync': Pref.videoSync,
-      if (Platform.isAndroid) 'ao': Pref.audioOutput,
-    };
-    final autosync = Pref.autosync;
-    if (autosync != '0') {
-      opt['autosync'] = autosync;
-    }
-    final player = await Player.create(
-      configuration: PlayerConfiguration(
-        logLevel: kDebugMode ? .warn : .error,
-        options: opt,
-      ),
-    );
-    await player.setVolume(0);
-    final video = await VideoController.create(
-      player,
-      configuration: VideoControllerConfiguration(
-        enableHardwareAcceleration: hwdec != null,
-        androidAttachSurfaceAfterVideoParameters: false,
-        hwdec: hwdec,
-      ),
-    );
-    player.setMediaHeader(userAgent: BrowserUa.pc, referer: HttpString.baseUrl);
-    _sparePlayerController = player;
-    _spareVideoController = video;
-    return (player, video);
-  }
-
-  /// 在后台播放器里缓冲下一条视频的前 [preload]。
-  Future<bool> preloadNext({
-    required int cid,
-    required DataSource dataSource,
-    Duration preload = const Duration(seconds: 5),
-  }) async {
-    if (_preloadedCid == cid) return true;
-    if (_preloadingCid != null) return false;
-    final activeCid = this.cid;
-    _preloadingCid = cid;
-    try {
-      final (player, _) = await _ensureSparePlayer();
-      await player.open(
-        _buildMedia(dataSource, start: Duration.zero),
-        play: false,
-      );
-      await player.setVolume(0);
-      await player.play();
-      final completer = Completer<void>();
-      final positionSub = player.stream.position.listen((position) {
-        if (position >= preload && !completer.isCompleted) {
-          completer.complete();
-        }
-      });
-      final completedSub = player.stream.completed.listen((completed) {
-        if (completed && !completer.isCompleted) {
-          completer.complete();
-        }
-      });
-      try {
-        await completer.future.timeout(const Duration(seconds: 8));
-      } catch (_) {
-        // 网络慢时尽力而为，不阻塞正常切换。
-      }
-      await positionSub.cancel();
-      await completedSub.cancel();
-      if (this.cid != activeCid) {
-        await player.pause();
-        return false;
-      }
-      await player.pause();
-      await player.seek(Duration.zero);
-      _preloadedCid = cid;
-      _preloadedSource = dataSource;
-      return true;
-    } catch (_) {
-      await _sparePlayerController?.pause();
-      return false;
-    } finally {
-      if (_preloadingCid == cid) _preloadingCid = null;
-    }
-  }
-
-  /// 切换到预加载播放器；成功返回 true。
-  Future<bool> _swapToPreloaded(int? cid) async {
-    final nextPlayer = _sparePlayerController;
-    final nextVideo = _spareVideoController;
-    if (cid == null ||
-        _preloadedCid != cid ||
-        nextPlayer == null ||
-        nextVideo == null) {
-      return false;
-    }
-    final oldPlayer = _videoPlayerController;
-    final oldVideo = _videoController;
-    _removeListeners();
-    await oldPlayer?.pause();
-    await oldPlayer?.setVolume(0);
-
-    _videoPlayerController = nextPlayer;
-    _videoController = nextVideo;
-    _sparePlayerController = oldPlayer;
-    _spareVideoController = oldVideo;
-    _preloadedCid = null;
-    _preloadedSource = null;
-    videoControllerNotifier.value = nextVideo;
-    dataStatus.value = .loaded;
-    _startListeners(nextPlayer);
-    await setVolumeCapped(nextPlayer, isMuted ? 0 : volume.value);
-    await nextPlayer.seek(Duration.zero);
-    return true;
-  }
 
   // 配置播放器
   Future<void> _createVideoController(
@@ -1496,13 +1315,42 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
     }
 
+    final Map<String, String> extras = {
+      if (dataSource is FileSource)
+        'cache': 'no'
+      else if (isLive)
+        ...liveBuffer
+      else
+        ...buffer,
+      // 直播返回的流可能仍包含视频轨，按当前音频模式选择文件级视频轨。
+      'vid': onlyPlayAudio.value ? 'no' : 'auto',
+      'video-rotate': ?rotate?.toString(),
+    };
+
+    String video = dataSource.videoSource;
+    if (dataSource.audioSource case final audio? when (audio.isNotEmpty)) {
+      if (onlyPlayAudio.value) {
+        video = audio;
+      } else {
+        // dely_open need provide length
+        video =
+            ('edl://'
+            '!no_chapters;'
+            // '!delay_open,media_type=video;'
+            '%${isFileSource ? utf8.encode(video).length : video.length}%$video;'
+            '!new_stream;!no_chapters;'
+            // '!delay_open,media_type=audio;'
+            '%${isFileSource ? utf8.encode(audio).length : audio.length}%$audio');
+      }
+      audioFilterExtras(volume, map: extras);
+    }
+
     assert(!isLive || seekTo == null);
     await player.open(
-      _buildMedia(
-        dataSource,
+      Media(
+        video,
         start: _playbackResume?.pendingTarget ?? seekTo,
-        volume: volume,
-        rotate: rotate,
+        extras: extras.isEmpty ? null : extras,
       ),
       play: false,
     );
@@ -2953,16 +2801,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (kDebugMode) {
       debugPrint('dispose player');
     }
-    _sparePlayerController?.dispose();
-    _sparePlayerController = null;
-    _spareVideoController = null;
     _videoPlayerController?.dispose();
     _videoPlayerController = null;
     _videoController = null;
-    _preloadedCid = null;
-    _preloadingCid = null;
-    _preloadedSource = null;
-    videoControllerNotifier.value = null;
     _activeVideoContextKey = null;
     danmakuMaskPath.dispose();
     _instance = null;

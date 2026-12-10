@@ -68,6 +68,7 @@ import 'package:PiliPlus/services/download/download_library_service.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/common/widgets/rcmd_dislike_dialog.dart';
 import 'package:PiliPlus/services/shorts_feed_service.dart';
+import 'package:PiliPlus/services/shorts_media_proxy.dart';
 import 'package:PiliPlus/services/pip_overlay_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
@@ -598,6 +599,9 @@ class VideoDetailController extends GetxController
     isVertical = RxBool(args['isVertical'] ?? false);
 
     isShorts = args['shortsMode'] == true;
+    if (isShorts) {
+      plPlayerController.suppressBufferingIndicator.value = true;
+    }
     sourceType = args['sourceType'] ?? SourceType.normal;
     isFileSource = sourceType == SourceType.file;
     isPlayAll = isShorts || (sourceType != SourceType.normal && !isFileSource);
@@ -775,7 +779,7 @@ class VideoDetailController extends GetxController
     if (data == null) return;
     final source = _buildShortsSource(data);
     if (source == null) return;
-    await plPlayerController.preloadNext(cid: itemCid, dataSource: source);
+    await ShortsMediaProxy.instance.prefetchSource(source);
   }
 
   NetworkSource? _buildShortsSource(PlayUrlModel data) {
@@ -1217,8 +1221,14 @@ class VideoDetailController extends GetxController
               hasDashAudio: entry.hasDashAudio,
             )
           : NetworkSource(
-              videoSource: videoUrl!,
-              audioSource: audioUrl,
+              videoSource: isShorts && videoUrl!.startsWith('http')
+                  ? ShortsMediaProxy.instance.wrap(videoUrl!)
+                  : videoUrl!,
+              audioSource: audioUrl == null || audioUrl!.isEmpty
+                  ? null
+                  : isShorts && audioUrl!.startsWith('http')
+                  ? ShortsMediaProxy.instance.wrap(audioUrl!)
+                  : audioUrl,
             ),
       seekTo: seek,
       playbackResume: _playbackResume,
@@ -1243,7 +1253,6 @@ class VideoDetailController extends GetxController
       volume: volume,
       autoFullScreenFlag: autoFullScreenFlag,
       rotate: _rotate,
-      preferPreloaded: isShorts,
     );
 
     // 检查 controller 是否已关闭，如果已关闭则跳过后续的资源加载操作
@@ -2096,6 +2105,9 @@ class VideoDetailController extends GetxController
   @override
   void onClose() {
     plPlayerController.onNeedsPlayerInit = null;
+    if (isShorts) {
+      plPlayerController.suppressBufferingIndicator.value = false;
+    }
     if (isEnteringPip) {
       // 正在进入小窗，保留资源
       return;

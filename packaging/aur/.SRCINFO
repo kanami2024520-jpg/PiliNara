@@ -1,7 +1,7 @@
 pkgbase = pilinara
 	pkgdesc = PiliPlus 的第三方 Fork（增强版：首页推荐刷视频）
 	pkgver = 2.2.1
-	pkgrel = 4
+	pkgrel = 5
 	epoch = 1
 	url = https://github.com/kanami2024520-jpg/PiliNara
 	arch = x86_64
@@ -19,7 +19,7 @@ pkgbase = pilinara
 	conflicts = pilinara-bin
 	conflicts = pilinara-git
 	options = !debug
-	source_x86_64 = pilinara::git+https://github.com/kanami2024520-jpg/PiliNara.git#tag=2.2.1-enhanced.3
+	source_x86_64 = pilinara::git+https://github.com/kanami2024520-jpg/PiliNara.git#tag=2.2.1-enhanced.4
 	sha256sums_x86_64 = SKIP
 
 pkgname = pilinara

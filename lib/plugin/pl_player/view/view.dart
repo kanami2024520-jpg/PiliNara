@@ -305,9 +305,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       });
     }
     videoController = plPlayerController.videoController!;
-    plPlayerController.videoControllerNotifier.addListener(
-      _onVideoControllerChanged,
-    );
     _initDanmakuMask();
 
     if (PlatformUtils.isMobile) {
@@ -439,21 +436,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     plPlayerController.brightness.value = value;
   }
 
-  void _onVideoControllerChanged() {
-    if (!mounted) return;
-    final next = plPlayerController.videoController;
-    if (next == null || identical(next, videoController)) return;
-    _disposeDanmakuMask();
-    videoController = next;
-    _initDanmakuMask();
-    setState(() {});
-  }
-
   @override
   void dispose() {
-    plPlayerController.videoControllerNotifier.removeListener(
-      _onVideoControllerChanged,
-    );
     _pendingMouseDoubleTapFullScreen = null;
     _pendingTouchFullScreenToggle = null;
     _activeTouchPointers.clear();

@@ -80,6 +80,10 @@ class _ShortsTransitionOverlayState extends State<ShortsTransitionOverlay>
   Future<void> _hide() async {
     if (!mounted || !_visible || _hiding) return;
     _hiding = true;
+    if (_slideController.isAnimating) {
+      await _slideController.forward();
+    }
+    if (!mounted) return;
     await _fadeController.forward(from: 0);
     if (!mounted) return;
     setState(() {

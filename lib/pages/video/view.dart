@@ -720,7 +720,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     if (isPlaying && videoDetailController.isShorts) {
       videoDetailController.prefetchShortsNext();
       final next = videoDetailController.nextShortsItem;
-      if (next?.cover?.isNotEmpty == true) {
+      if (mounted && next?.cover?.isNotEmpty == true) {
         unawaited(precacheImage(NetworkImage(next!.cover!), context));
       }
     }

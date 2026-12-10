@@ -140,7 +140,7 @@ class _ShortsEntryPageState extends State<ShortsEntryPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.slow_motion_video_outlined,
+                  Icons.play_circle_outline,
                   size: 56,
                   color: colorScheme.primary,
                 ),

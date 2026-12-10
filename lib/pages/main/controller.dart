@@ -230,6 +230,16 @@ class MainController extends GetxController
   void setNavBarConfig() {
     List<int>? navBarSort =
         (GStorage.setting.get(SettingBoxKey.navBarSort) as List?)?.fromCast();
+    // 一次性把「刷视频」补进已有的自定义底栏；之后用户再删掉就不再强行加回。
+    if (navBarSort != null &&
+        navBarSort.isNotEmpty &&
+        !(GStorage.setting.get(SettingBoxKey.shortsNavMigrated) ?? false)) {
+      if (!navBarSort.contains(NavigationBarType.shorts.index)) {
+        navBarSort = [...navBarSort, NavigationBarType.shorts.index];
+        GStorage.setting.put(SettingBoxKey.navBarSort, navBarSort);
+      }
+      GStorage.setting.put(SettingBoxKey.shortsNavMigrated, true);
+    }
     late final List<NavigationBarType> navigationBars;
     if (navBarSort == null || navBarSort.isEmpty) {
       navigationBars = NavigationBarType.values;
@@ -334,6 +344,8 @@ class MainController extends GetxController
             case NavigationBarType.mine:
               Get.putOrFind(MineController.new).onRefresh();
               break;
+            case NavigationBarType.shorts:
+              break;
           }
         },
       );
@@ -347,6 +359,8 @@ class MainController extends GetxController
           break;
         case NavigationBarType.mine:
           Get.putOrFind(MineController.new).toTopOrRefresh();
+          break;
+        case NavigationBarType.shorts:
           break;
       }
     }
@@ -363,6 +377,8 @@ class MainController extends GetxController
         break;
       case NavigationBarType.mine:
         Get.putOrFind(MineController.new).toTopAndRefresh();
+        break;
+      case NavigationBarType.shorts:
         break;
     }
   }

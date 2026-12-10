@@ -645,12 +645,24 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   // 获取视频资源，初始化播放器
   void videoSourceInit() {
-    videoDetailController.queryVideoUrl(autoFullScreenFlag: true);
+    videoDetailController.queryVideoUrl(
+      // 刷视频模式由页面主动进入应用内全屏，避免沿用全局的“自动全屏”设置
+      autoFullScreenFlag: !videoDetailController.isShorts,
+    );
     if (videoDetailController.autoPlay) {
       plPlayerController = videoDetailController.plPlayerController;
       plPlayerController!
         ..addStatusLister(playerListener)
         ..addPositionListener(positionListener);
+    }
+    if (videoDetailController.isShorts) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !videoDetailController.isShorts) return;
+        videoDetailController.plPlayerController.triggerFullScreen(
+          status: true,
+          inAppFullScreen: true,
+        );
+      });
     }
   }
 
@@ -747,6 +759,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       /// 顺序播放 列表循环
       if (shutdownTimerService.isWaiting) {
         shutdownTimerService.handleWaiting();
+      } else if (videoDetailController.isShorts) {
+        exitFlag = false;
+        if (!introController.nextPlay()) {
+          videoDetailController.getMediaList().then((_) {
+            if (!mounted) return;
+            if (!introController.nextPlay()) {
+              SmartDialog.showToast('没有更多推荐了');
+            }
+          });
+        }
       } else {
         switch (plPlayerController!.playRepeat) {
           case PlayRepeat.singleCycle:
@@ -2091,6 +2113,22 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           return false;
         },
         onSkipSegment: videoDetailController.onSkipSegment,
+        shortsMode: videoDetailController.isShorts,
+        onToggleComments: videoDetailController.isShorts
+            ? () {
+                if (videoDetailController
+                    .plPlayerController
+                    .isFullScreen
+                    .value) {
+                  videoDetailController.plPlayerController.triggerFullScreen(
+                    status: false,
+                  );
+                }
+                if (videoDetailController.showReply) {
+                  videoDetailController.tabCtr.animateTo(1);
+                }
+              }
+            : null,
         child: child,
       );
     }

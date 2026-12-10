@@ -651,7 +651,8 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     final List<BaseEpisodeItem> episodes = <BaseEpisodeItem>[];
     bool isPart = false;
     final videoDetail = this.videoDetail.value;
-    if (!skipPart && videoDetail.hasParts) {
+    // 刷视频模式：每条推荐只播一个分P，切换到下一条推荐，而不是继续播分P。
+    if (!skipPart && videoDetail.hasParts && !videoDetailCtr.isShorts) {
       isPart = true;
       episodes.addAll(videoDetail.pages!);
     } else if (videoDetailCtr.isPlayAll) {
@@ -710,7 +711,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       final videoDetail = this.videoDetail.value;
 
       // part -> playall -> season
-      if (!skipPart && videoDetail.hasParts) {
+      if (!skipPart && videoDetail.hasParts && !videoDetailCtr.isShorts) {
         isPart = true;
         final List<Part> pages = videoDetail.pages!;
         episodes.addAll(pages);

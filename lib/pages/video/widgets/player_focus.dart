@@ -25,6 +25,8 @@ class PlayerFocus extends StatelessWidget {
     this.onSkipSegment,
     this.onRefresh,
     this.focusNode,
+    this.shortsMode = false,
+    this.onToggleComments,
   });
 
   final Widget child;
@@ -34,6 +36,11 @@ class PlayerFocus extends StatelessWidget {
   final ValueGetter<bool>? canPlay;
   final ValueGetter<bool>? onSkipSegment;
   final VoidCallback? onRefresh;
+
+  /// 首页推荐“刷视频”模式的键盘映射：
+  /// ↑/↓ 切换视频、L 点赞、F 收藏、C 评论、Esc 退出。
+  final bool shortsMode;
+  final VoidCallback? onToggleComments;
 
   /// 外部持有的焦点节点：供页面在点击/悬停视频区时抢回焦点（恢复方向键音量控制）
   final FocusNode? focusNode;
@@ -106,6 +113,53 @@ class PlayerFocus extends StatelessWidget {
   bool _handleKey(BuildContext context, KeyEvent event) {
     if (plPlayerController.editingFullscreenLayout) return false;
     final key = event.logicalKey;
+
+    if (shortsMode) {
+      switch (key) {
+        case LogicalKeyboardKey.arrowUp:
+          if (event is KeyDownEvent) {
+            if (!(introController?.prevPlay(manual: true) ?? false)) {
+              SmartDialog.showToast('已经是第一条了');
+            }
+          }
+          return true;
+        case LogicalKeyboardKey.arrowDown:
+          if (event is KeyDownEvent) {
+            if (!(introController?.nextPlay(manual: true) ?? false)) {
+              SmartDialog.showToast('已经是最后一条了');
+            }
+          }
+          return true;
+        case LogicalKeyboardKey.keyL:
+          if (event is KeyDownEvent) {
+            introController?.actionLikeVideo();
+          }
+          return true;
+        case LogicalKeyboardKey.keyF:
+          if (event is KeyDownEvent) {
+            if (HardwareKeyboard.instance.isShiftPressed) {
+              introController?.showFavBottomSheet(context);
+            } else {
+              introController?.actionFavVideo(isQuick: true);
+            }
+          }
+          return true;
+        case LogicalKeyboardKey.keyC:
+          if (event is KeyDownEvent) {
+            onToggleComments?.call();
+          }
+          return true;
+        case LogicalKeyboardKey.escape:
+          if (event is KeyDownEvent) {
+            if (plPlayerController.isFullScreen.value) {
+              plPlayerController.triggerFullScreen(status: false);
+            } else {
+              Navigator.of(context).maybePop();
+            }
+          }
+          return true;
+      }
+    }
 
     final isKeyQ = key == LogicalKeyboardKey.keyQ;
     if (isKeyQ || key == LogicalKeyboardKey.keyR) {

@@ -349,6 +349,8 @@ abstract final class SettingBoxKey {
       msgBadgeMode = 'msgBadgeMode',
       msgUnReadTypeV2 = 'msgUnReadTypeV2',
       navBarSort = 'navBarSort',
+      // 一次性迁移：把「刷视频」入口补进用户已有的底栏配置
+      shortsNavMigrated = 'shortsNavMigrated',
       // 旧版「我的页卡片编辑」的键，仅用于首次迁移到 mineTabs（见 Pref.mineTabs）
       mineCardSort = 'mineCardSort',
       tempPlayerConf = 'tempPlayerConf',

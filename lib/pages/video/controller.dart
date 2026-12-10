@@ -34,6 +34,7 @@ import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/download/download_playback.dart';
 import 'package:PiliPlus/models_new/download/playback_meta.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
+import 'package:PiliPlus/models_new/media_list/page.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
@@ -64,6 +65,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/plugin/pl_player/models/playback_resume.dart';
 import 'package:PiliPlus/services/download/download_library_service.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
+import 'package:PiliPlus/services/shorts_feed_service.dart';
 import 'package:PiliPlus/services/pip_overlay_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
@@ -121,6 +123,10 @@ class VideoDetailController extends GetxController
   // 页面来源 稍后再看 收藏夹
   late bool isPlayAll;
   late SourceType sourceType;
+
+  /// 首页推荐“刷视频”模式：沿用 play-all 的列表切换逻辑，
+  /// 列表由 [ShortsFeedService] 填充。
+  late final bool isShorts;
   late BiliDownloadEntryInfo entry;
   @override
   late bool isFileSource;
@@ -585,11 +591,35 @@ class VideoDetailController extends GetxController
     cover = RxString(args['cover'] ?? '');
     isVertical = RxBool(args['isVertical'] ?? false);
 
+    isShorts = args['shortsMode'] == true;
     sourceType = args['sourceType'] ?? SourceType.normal;
     isFileSource = sourceType == SourceType.file;
-    isPlayAll = sourceType != SourceType.normal && !isFileSource;
+    isPlayAll = isShorts || (sourceType != SourceType.normal && !isFileSource);
     if (isFileSource) {
       initFileSource(args['entry']);
+    } else if (isShorts) {
+      watchLaterTitle = args['favTitle'] ?? '刷视频';
+      final seed = args['shortsItems'];
+      if (seed is List) {
+        mediaList.addAll(seed.whereType<MediaListItemModel>());
+      }
+      // 入口页通常会把当前视频放在第一批里；兜底补上，保证 nextPlay
+      // 能在列表中找到当前 cid。
+      if (!mediaList.any((item) => item.cid == cid.value)) {
+        mediaList.insert(
+          0,
+          MediaListItemModel(
+            aid: aid,
+            bvid: bvid,
+            pages: [Page(id: cid.value)],
+            title: args['title'],
+            cover: args['cover'],
+          ),
+        );
+      }
+      if (mediaList.length < 3) {
+        unawaited(getMediaList());
+      }
     } else if (isPlayAll) {
       watchLaterTitle = args['favTitle'];
       _listOrder = args['desc'] == true ? ListOrder.desc : ListOrder.asc;
@@ -615,6 +645,10 @@ class VideoDetailController extends GetxController
     bool isLoadPrevious = false,
     int? pn,
   }) async {
+    if (isShorts) {
+      await _loadShortsFeed();
+      return;
+    }
     final count = args['count'];
     if (!isReverse && !isLoadPrevious) {
       if (_listOrder.isShuffle && pn == null) {
@@ -684,6 +718,23 @@ class VideoDetailController extends GetxController
     } else {
       res.toast();
     }
+  }
+
+  Future<void> _loadShortsFeed() async {
+    final items = await ShortsFeedService.instance.fetchMore();
+    if (isClosed || !isShorts) return;
+    final known = mediaList
+        .map((item) => item.cid)
+        .whereType<int>()
+        .toSet();
+    var added = false;
+    for (final item in items) {
+      final id = item.cid;
+      if (id == null || !known.add(id)) continue;
+      mediaList.add(item);
+      added = true;
+    }
+    if (added) mediaList.refresh();
   }
 
   void _shuffleInsert(List<MediaListItemModel> newItems) {
@@ -2231,7 +2282,7 @@ class VideoDetailController extends GetxController
     int? id;
     int? extraId;
     PlaylistSource from = PlaylistSource.UP_ARCHIVE;
-    if (isPlayAll) {
+    if (isPlayAll && !isShorts) {
       id = args['mediaId'];
       extraId = sourceType.extraId;
       from = sourceType.playlistSource!;

@@ -57,8 +57,8 @@ class RenderRefreshLayout extends RenderBox
       return;
     }
     _heightFactor = value;
-    _layoutIndicator();
-    markNeedsPaint();
+    markNeedsLayout();
+    markNeedsSemanticsUpdate();
   }
 
   double _scaleFactor = 0;
@@ -68,8 +68,8 @@ class RenderRefreshLayout extends RenderBox
       return;
     }
     _scaleFactor = value;
-    _layoutIndicator();
-    markNeedsPaint();
+    markNeedsLayout();
+    markNeedsSemanticsUpdate();
   }
 
   void _scaleListener() {

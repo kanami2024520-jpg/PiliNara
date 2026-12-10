@@ -717,7 +717,13 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   // 播放器状态监听
   Future<void> playerListener(PlayerStatus status) async {
     final isPlaying = status.isPlaying;
-    if (isPlaying && videoDetailController.isShorts) {
+    if (isPlaying &&
+        videoDetailController.isShorts &&
+        videoDetailController.plPlayerController.isCurrentVideoSource(
+          bvid: videoDetailController.bvid,
+          cid: videoDetailController.cid.value,
+        )) {
+      videoDetailController.shortsReady.value = true;
       videoDetailController.prefetchShortsNext();
       final next = videoDetailController.nextShortsItem;
       if (mounted && next?.cover?.isNotEmpty == true) {

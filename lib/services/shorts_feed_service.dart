@@ -41,6 +41,18 @@ class ShortsFeedService {
 
   BaseSimpleVideoItemModel? originalOfCid(int cid) => _originals[cid];
 
+  /// 查看缓存但不移除；过期返回 null。
+  PlayUrlModel? peekPlayUrl(int cid) {
+    final cached = _playUrlCache[cid];
+    if (cached == null) return null;
+    if (DateTime.now().millisecondsSinceEpoch - cached.at >
+        _playUrlTtl.inMilliseconds) {
+      _playUrlCache.remove(cid);
+      return null;
+    }
+    return cached.data;
+  }
+
   /// 取走缓存的播放地址；过期或不存在返回 null。
   PlayUrlModel? takePlayUrl(int cid) {
     final cached = _playUrlCache.remove(cid);

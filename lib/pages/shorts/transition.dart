@@ -47,6 +47,11 @@ class _ShortsTransitionOverlayState extends State<ShortsTransitionOverlay>
     _videoStateWorker = ever(widget.controller.shortsReady, (value) {
       if (value) _hide();
     });
+    _cover = _coverFor(widget.controller.cid.value);
+    _visible = _cover?.isNotEmpty == true && !widget.controller.shortsReady.value;
+    if (_visible) {
+      _slideController.value = 1;
+    }
   }
 
   @override
@@ -58,23 +63,26 @@ class _ShortsTransitionOverlayState extends State<ShortsTransitionOverlay>
     super.dispose();
   }
 
+  String? _coverFor(int cid) {
+    for (final entry in widget.controller.mediaList) {
+      if (entry.cid == cid) return entry.cover;
+    }
+    return null;
+  }
+
   void _onCidChanged(int cid) {
     if (!mounted) return;
-    MediaListItemModel? item;
-    for (final entry in widget.controller.mediaList) {
-      if (entry.cid == cid) {
-        item = entry;
-        break;
-      }
-    }
+    final cover = _coverFor(cid);
     setState(() {
-      _cover = item?.cover;
+      _cover = cover;
       _direction = widget.controller.shortsDirection;
-      _visible = true;
+      _visible = cover?.isNotEmpty == true;
       _hiding = false;
     });
-    _fadeController.reset();
-    _slideController.forward(from: 0);
+    if (_visible) {
+      _fadeController.reset();
+      _slideController.forward(from: 0);
+    }
   }
 
   Future<void> _hide() async {
@@ -111,24 +119,11 @@ class _ShortsTransitionOverlayState extends State<ShortsTransitionOverlay>
         child: SlideTransition(
           position: slide,
           child: ColoredBox(
-            color: Colors.black,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (_cover?.isNotEmpty == true)
-                  Image.network(
-                    _cover!,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
-                  ),
-                const Center(
-                  child: SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  ),
-                ),
-              ],
+            color: Theme.of(context).colorScheme.surface,
+            child: Image.network(
+              _cover!,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
             ),
           ),
         ),

@@ -759,8 +759,54 @@ class VideoDetailController extends GetxController
     final nextIndex = index + 1;
     if (nextIndex >= mediaList.length) return;
     _shortsPrefetchKey = key;
-    unawaited(
-      ShortsFeedService.instance.prefetchPlayUrl(mediaList[nextIndex]),
+    unawaited(_prefetchShortsNext(nextIndex));
+  }
+
+  Future<void> _prefetchShortsNext(int index) async {
+    if (index < 0 || index >= mediaList.length) return;
+    final item = mediaList[index];
+    final itemCid = item.cid;
+    if (itemCid == null) return;
+    var data = ShortsFeedService.instance.peekPlayUrl(itemCid);
+    if (data == null) {
+      await ShortsFeedService.instance.prefetchPlayUrl(item);
+      data = ShortsFeedService.instance.peekPlayUrl(itemCid);
+    }
+    if (data == null) return;
+    final source = _buildShortsSource(data);
+    if (source == null) return;
+    await plPlayerController.preloadNext(cid: itemCid, dataSource: source);
+  }
+
+  NetworkSource? _buildShortsSource(PlayUrlModel data) {
+    final dash = data.dash;
+    final videoList = dash?.video;
+    final supportFormats = data.supportFormats;
+    if (videoList == null ||
+        videoList.isEmpty ||
+        supportFormats == null ||
+        supportFormats.isEmpty) {
+      return null;
+    }
+    final target = VideoUtils.findTargetVideo(
+      videoList,
+      plPlayerController.cacheVideoQa ?? Pref.defaultVideoQa,
+      data.acceptQuality,
+      supportFormats,
+      preferCodecs,
+    );
+    final audioList = dash?.audio;
+    final audio = audioList != null && audioList.isNotEmpty
+        ? VideoUtils.findTargetAudio(
+            audioList,
+            plPlayerController.cacheAudioQa ?? Pref.defaultAudioQa,
+          )
+        : null;
+    return NetworkSource(
+      videoSource: VideoUtils.getCdnUrl(target.$4.playUrls),
+      audioSource: audio == null
+          ? null
+          : VideoUtils.getCdnUrl(audio.playUrls, isAudio: true),
     );
   }
 
@@ -1190,7 +1236,6 @@ class VideoDetailController extends GetxController
       videoType: videoType,
       onInit: () {
         videoState.value = true;
-        if (isShorts) shortsReady.value = true;
         setSubtitle(vttSubtitlesIndex.value);
       },
       width: firstVideo.width,
@@ -1198,6 +1243,7 @@ class VideoDetailController extends GetxController
       volume: volume,
       autoFullScreenFlag: autoFullScreenFlag,
       rotate: _rotate,
+      preferPreloaded: isShorts,
     );
 
     // 检查 controller 是否已关闭，如果已关闭则跳过后续的资源加载操作

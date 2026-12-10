@@ -2006,7 +2006,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         ),
       if (videoDetailController.isShorts)
         PopupMenuItem(
-          onTap: () => videoDetailController.showShortsDislike(context),
+          onTap: () => videoDetailController.showShortsDislike(this.context),
           child: const Text('不喜欢 / 减少此类推荐'),
         ),
       if (!videoDetailController.isFileSource && videoDetailController.isUgc)

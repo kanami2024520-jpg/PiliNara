@@ -19,7 +19,10 @@ Future<void> showRcmdDislikeDialog({
   final account = Accounts.get(AccountType.recommend);
   final accessKey = account.accessKey;
   if (accessKey == null || accessKey.isEmpty) {
-    SmartDialog.showToast(account.isLogin ? '请退出账号后重新登录' : '账号未登录');
+    SmartDialog.showToast(
+      account.isLogin ? '请退出账号后重新登录，已从当前列表移除' : '账号未登录，已从当前列表移除',
+    );
+    onRemove?.call();
     return;
   }
 
@@ -41,10 +44,10 @@ Future<void> showRcmdDislikeDialog({
     SmartDialog.dismiss();
     if (res.isSuccess) {
       SmartDialog.showToast(toast ?? '已减少此类推荐');
-      onRemove?.call();
     } else {
-      res.toast();
+      SmartDialog.showToast('提交失败，已从当前列表移除');
     }
+    onRemove?.call();
   }
 
   if (videoItem case final RcmdVideoItemAppModel item) {
@@ -155,8 +158,8 @@ Future<void> showRcmdDislikeDialog({
   SmartDialog.dismiss();
   if (res.isSuccess) {
     SmartDialog.showToast('已减少此类推荐');
-    onRemove?.call();
   } else {
-    res.toast();
+    SmartDialog.showToast('提交失败，已从当前列表移除');
   }
+  onRemove?.call();
 }

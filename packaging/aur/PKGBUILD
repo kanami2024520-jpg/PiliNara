@@ -7,7 +7,7 @@
 pkgname=pilinara
 _pkgname=pilinara
 pkgver=2.2.1
-pkgrel=5
+pkgrel=6
 epoch=1
 url="https://github.com/kanami2024520-jpg/PiliNara"
 pkgdesc="PiliPlus 的第三方 Fork（增强版：首页推荐刷视频）"
@@ -19,7 +19,7 @@ provides=('pilinara')
 conflicts=('pilinara-bin' 'pilinara-git')
 options=('!debug')
 
-source_x86_64=("${_pkgname}::git+${url}.git#tag=2.2.1-enhanced.4")
+source_x86_64=("${_pkgname}::git+${url}.git#tag=2.2.1-enhanced.5")
 sha256sums_x86_64=('SKIP')
 
 prepare() {

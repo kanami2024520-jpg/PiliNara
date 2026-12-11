@@ -18,8 +18,8 @@ class ShortsMediaProxy {
 
   static final instance = ShortsMediaProxy._();
 
-  static const _videoPrefetchBytes = 4 * 1024 * 1024;
-  static const _audioPrefetchBytes = 1024 * 1024;
+  static const _videoPrefetchBytes = 1536 * 1024;
+  static const _audioPrefetchBytes = 512 * 1024;
   static const _cacheTtl = Duration(minutes: 10);
 
   HttpServer? _server;

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block_api.dart';
@@ -51,28 +52,80 @@ abstract final class SponsorBlock {
     return Error(statusMessage, code: res.statusCode);
   }
 
-  static String _api(String url) => '$blockServer/api/$url';
+  static String _api(String url, [String? base]) =>
+      '${base ?? blockServer}/api/$url';
+
+  static List<String> get _servers {
+    final primary = blockServer;
+    if (primary == HttpString.sponsorBlockBaseUrl &&
+        HttpString.sponsorBlockFallbackBaseUrl.isNotEmpty) {
+      return [primary, HttpString.sponsorBlockFallbackBaseUrl];
+    }
+    return [primary];
+  }
 
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
     required String bvid,
     required int cid,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.skipSegments),
-      queryParameters: {
-        'videoID': bvid,
-        'cid': cid,
-      },
-      options: options,
-    );
-
-    if (res.statusCode == 200) {
-      if (res.data case final List list) {
-        return Success(list.map((i) => SegmentItemModel.fromJson(i)).toList());
+    // 新社区版接口：GET /api/segments?bv=&cid=
+    // bsbsb.top 当前只承载站点，API 在社区 worker；主节点失败时自动回退。
+    Response? last;
+    for (final base in _servers) {
+      try {
+        final res = await Request().get(
+          _api(SponsorBlockApi.segments, base),
+          queryParameters: {'bv': bvid, 'cid': cid},
+          options: options,
+        );
+        last = res;
+        if (res.statusCode == 200) {
+          final list = switch (res.data) {
+            final List list => list,
+            final Map map when map['segments'] is List => map['segments'] as List,
+            _ => null,
+          };
+          if (list != null) {
+            return Success(
+              list
+                  .whereType<Map>()
+                  .map(
+                    (item) => SegmentItemModel.fromCommunityJson(
+                      Map<String, dynamic>.from(item),
+                      cid: cid,
+                    ),
+                  )
+                  .toList(),
+            );
+          }
+        }
+      } catch (_) {
+        // 尝试下一个服务器。
       }
     }
-    return getErrMsg(res);
+
+    // 兼容自定义旧服务器。
+    for (final base in _servers) {
+      try {
+        final oldRes = await Request().get(
+          _api(SponsorBlockApi.skipSegments, base),
+          queryParameters: {'videoID': bvid, 'cid': cid},
+          options: options,
+        );
+        last = oldRes;
+        if (oldRes.statusCode == 200 && oldRes.data is List) {
+          return Success(
+            (oldRes.data as List)
+                .map((i) => SegmentItemModel.fromJson(i))
+                .toList(),
+          );
+        }
+      } catch (_) {}
+    }
+    if (last?.statusCode == 404) return const Success([]);
+    return last == null ? const Error('空降助手服务不可用') : getErrMsg(last);
   }
+
 
   static Future<LoadingState<void>> voteOnSponsorTime({
     required String uuid,
@@ -94,6 +147,7 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<void>> viewedVideoSponsorTime(String uuid) async {
+    if (uuid.isEmpty) return const Success(null);
     final res = await Request().post(
       _api(SponsorBlockApi.viewedVideoSponsorTime),
       data: {'UUID': uuid},
@@ -103,16 +157,30 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<void>> uptimeStatus() async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.uptimeStatus),
-      options: options,
-    );
-    if (res.statusCode == 200 &&
-        res.data is String &&
-        Utils.isStringNumeric(res.data)) {
-      return const Success(null);
+    Response? last;
+    for (final base in _servers) {
+      try {
+        final ready = await Request().get(
+          _api(SponsorBlockApi.ready, base),
+          options: options,
+        );
+        last = ready;
+        if (ready.statusCode == 200) return const Success(null);
+        if (ready.statusCode == 404) {
+          final res = await Request().get(
+            _api(SponsorBlockApi.uptimeStatus, base),
+            options: options,
+          );
+          last = res;
+          if (res.statusCode == 200 &&
+              res.data is String &&
+              Utils.isStringNumeric(res.data)) {
+            return const Success(null);
+          }
+        }
+      } catch (_) {}
     }
-    return getErrMsg(res);
+    return last == null ? const Error('空降助手服务不可用') : getErrMsg(last);
   }
 
   static Future<LoadingState<UserInfo>> userInfo(

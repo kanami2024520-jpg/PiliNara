@@ -36,6 +36,25 @@ class SegmentItemModel {
         votes: json["votes"],
       );
 
+
+  factory SegmentItemModel.fromCommunityJson(
+    Map<String, dynamic> json, {
+    int? cid,
+  }) {
+    final start = json['startTime'];
+    final end = json['endTime'];
+    final segment = start is num && end is num
+        ? [(start * 1000).round(), (end * 1000).round()]
+        : const <int>[];
+    return SegmentItemModel(
+      cid: cid?.toString() ?? json['cid']?.toString(),
+      category: json['category'] as String? ?? SegmentType.sponsor.name,
+      actionType: json['actionType'] as String? ?? 'skip',
+      segment: segment,
+      uuid: json['UUID'] as String? ?? '',
+    );
+  }
+
   factory SegmentItemModel.fromPgcJson(
     Map<String, dynamic> json,
     num? videoDuration,

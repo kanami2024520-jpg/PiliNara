@@ -626,10 +626,18 @@ abstract final class Pref {
     defaultValue: false,
   );
 
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  static String get blockServer {
+    var value = _setting.get(
+      SettingBoxKey.blockServer,
+      defaultValue: HttpString.sponsorBlockBaseUrl,
+    ) as String;
+    // 旧默认源已不可用，静默迁移到新社区主节点。
+    if (value == 'https://www.bsbsb.top' ||
+        value == 'https://www.bsbsb.top/') {
+      value = HttpString.sponsorBlockBaseUrl;
+    }
+    return value.replaceFirst(RegExp(r'/+$'), '');
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

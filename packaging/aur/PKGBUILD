@@ -7,19 +7,20 @@
 pkgname=pilinara
 _pkgname=pilinara
 pkgver=2.2.1
-pkgrel=7
+pkgrel=8
 epoch=1
 url="https://github.com/kanami2024520-jpg/PiliNara"
 pkgdesc="PiliPlus 的第三方 Fork（增强版：首页推荐刷视频）"
 arch=('x86_64')
 license=('GPL-3.0-or-later')
 depends=('gtk3' 'mpv' 'webkit2gtk-4.1')
+optdepends=('wl-clipboard: Wayland 图片剪贴板' 'xclip: X11 图片剪贴板')
 makedepends=('clang' 'cmake' 'git' 'ninja' 'fvm' 'patchelf')
 provides=('pilinara')
 conflicts=('pilinara-bin' 'pilinara-git')
 options=('!debug')
 
-source_x86_64=("${_pkgname}::git+${url}.git#tag=2.2.1-enhanced.6")
+source_x86_64=("${_pkgname}::git+${url}.git#tag=2.2.1-enhanced.7")
 sha256sums_x86_64=('SKIP')
 
 prepare() {

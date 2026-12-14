@@ -1,5 +1,6 @@
 import 'dart:async' show FutureOr;
-import 'dart:io' show File, Platform;
+import 'dart:convert' show utf8;
+import 'dart:io' show File, Platform, Process, ProcessException;
 import 'dart:math' as math;
 import 'dart:typed_data' show Uint8List;
 
@@ -70,13 +71,99 @@ abstract final class ImageUtils {
         if (res.statusCode != 200) throw '${res.statusCode}';
       }
       final bytes = await (file ?? tempFile!).readAsBytes();
-      await FlutterClipboard.copyImage(bytes);
+      if (Platform.isLinux) {
+        await _copyImageLinux(bytes);
+      } else {
+        await FlutterClipboard.copyImage(bytes);
+      }
       SmartDialog.dismiss(status: SmartStatus.loading);
       SmartDialog.showToast('已复制');
       tempFile?.tryDel();
     } catch (e) {
       SmartDialog.dismiss(status: SmartStatus.loading);
       SmartDialog.showToast('复制失败: $e');
+    }
+  }
+
+  static String _imageMime(Uint8List bytes) {
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47) {
+      return 'image/png';
+    }
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
+      return 'image/jpeg';
+    }
+    if (bytes.length >= 6 &&
+        bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46) {
+      return 'image/gif';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return 'image/png';
+  }
+
+  static Future<void> _copyImageLinux(Uint8List bytes) async {
+    final mime = _imageMime(bytes);
+    final env = Platform.environment;
+
+    if ((env['WAYLAND_DISPLAY'] ?? '').isNotEmpty) {
+      try {
+        await _runClipboardCommand('wl-copy', ['--type', mime], bytes);
+        return;
+      } on ProcessException {
+        // 没装 wl-clipboard 时继续尝试 X11。
+      }
+    }
+
+    if ((env['DISPLAY'] ?? '').isNotEmpty) {
+      try {
+        await _runClipboardCommand(
+          'xclip',
+          ['-selection', 'clipboard', '-t', mime, '-i'],
+          bytes,
+        );
+        return;
+      } on ProcessException {
+        // 没装 xclip 时给出明确提示。
+      }
+    }
+
+    throw '当前 Linux 环境缺少 wl-copy 或 xclip，请安装 wl-clipboard 或 xclip';
+  }
+
+  static Future<void> _runClipboardCommand(
+    String command,
+    List<String> arguments,
+    Uint8List bytes,
+  ) async {
+    final process = await Process.start(command, arguments);
+    final stderrFuture = process.stderr.transform(utf8.decoder).join();
+    try {
+      process.stdin.add(bytes);
+      await process.stdin.close();
+    } catch (_) {}
+    await process.stdout.drain<void>();
+    final code = await process.exitCode;
+    final error = await stderrFuture;
+    if (code != 0) {
+      throw '$command 复制失败${error.isEmpty ? '' : '：$error'}';
     }
   }
 

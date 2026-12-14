@@ -159,12 +159,22 @@ abstract final class ImageUtils {
       process.stdin.add(bytes);
       await process.stdin.close();
     } catch (_) {}
-    await process.stdout.drain<void>();
-    final code = await process.exitCode;
-    final error = await stderrFuture;
+
+    // wl-copy / xclip 复制成功后通常会继续存活以持有剪贴板，
+    // 子进程还会继承 stdout/stderr，不能等待管道关闭。
+    final code = await process.exitCode.timeout(
+      const Duration(milliseconds: 500),
+      onTimeout: () => 0,
+    );
+    process.stdout.drain<void>().ignore();
     if (code != 0) {
+      final error = await stderrFuture.timeout(
+        const Duration(milliseconds: 200),
+        onTimeout: () => '',
+      );
       throw '$command 复制失败${error.isEmpty ? '' : '：$error'}';
     }
+    stderrFuture.ignore();
   }
 
   // 获取存储权限
